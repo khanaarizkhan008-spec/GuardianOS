@@ -5,12 +5,96 @@ import { Send, Bot, User, Trash2, Shield, Sparkles } from "lucide-react";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AIAnalysis, type AIAnalysisProps } from "@/components/ai-analysis";
 import { api, ChatMessage } from "@/lib/api";
+
+const DEMO_ANALYSIS: AIAnalysisProps = {
+  priority: "Critical",
+  category: "Medical Emergency",
+  department: "Disaster Management",
+  eta: "8 Minutes",
+  resources: ["Ambulance", "Volunteer", "Medical Kit"],
+  reasoning: [
+    "Flood detected",
+    "Elderly diabetic patient",
+    "Immediate medical assistance required",
+    "Safe route identified",
+  ],
+  recommendedActions: ["Dispatch Ambulance", "Notify Hospital", "Assign Volunteer"],
+};
+
+function analyzeEmergency(message: string): AIAnalysisProps {
+  const text = message.toLowerCase();
+
+  try {
+    if (/(flood|water|rain)/.test(text)) {
+      return {
+        priority: "Critical",
+        category: "Flood Emergency",
+        department: "Disaster Management",
+        eta: "8 Minutes",
+        resources: ["Rescue Boat", "Ambulance", "Volunteer Team"],
+        reasoning: ["Flood detected", "Unsafe road conditions", "Immediate evacuation required"],
+        recommendedActions: ["Dispatch rescue boat", "Alert nearby shelters", "Coordinate evacuation"],
+      };
+    }
+
+    if (/(fire|smoke)/.test(text)) {
+      return {
+        priority: "Critical",
+        category: "Fire Emergency",
+        department: "Fire & Rescue",
+        eta: "6 Minutes",
+        resources: ["Fire Truck", "Ambulance"],
+        reasoning: ["Fire or smoke detected", "Potential structural danger", "Immediate response required"],
+        recommendedActions: ["Dispatch fire truck", "Evacuate nearby occupants", "Notify fire control"],
+      };
+    }
+
+    if (/(accident|injured)/.test(text)) {
+      return {
+        priority: "High",
+        category: "Road Accident",
+        department: "Emergency Medical Services",
+        eta: "12 Minutes",
+        resources: ["Ambulance", "Volunteer Team"],
+        reasoning: ["Accident reported", "Possible injuries detected", "Medical support needed"],
+        recommendedActions: ["Dispatch ambulance", "Secure the scene", "Provide first aid"],
+      };
+    }
+
+    if (/(garbage|waste)/.test(text)) {
+      return {
+        priority: "Medium",
+        category: "Sanitation",
+        department: "Municipal Corporation",
+        eta: "1 Day",
+        resources: ["Sanitation Truck", "Cleanup Crew"],
+        reasoning: ["Waste issue detected", "Public hygiene concern", "Routine municipal cleanup required"],
+        recommendedActions: ["Schedule sanitation crew", "Inspect area", "Clear waste collection route"],
+      };
+    }
+
+    return {
+      priority: "Low",
+      category: "General Complaint",
+      department: "Citizen Services",
+      eta: "24 Hours",
+      resources: ["Case Review", "Citizen Support"],
+      reasoning: ["No emergency keywords detected", "Routine complaint handling", "Route to citizen services"],
+      recommendedActions: ["Log complaint", "Assign to citizen services", "Follow up if escalated"],
+    };
+  } catch {
+    return DEMO_ANALYSIS;
+  }
+}
 
 export default function AIAssistantChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [analysisMessageId, setAnalysisMessageId] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<AIAnalysisProps | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,16 +118,23 @@ export default function AIAssistantChat() {
     const userText = inputText;
     setInputText("");
     setIsTyping(true);
+    setAnalysisMessageId(null);
+    setAnalysis(null);
 
     // Save user message immediately and await AI reply (handled in service)
     const updatedMsgs = await api.sendChatMessage(userText);
     setMessages(updatedMsgs);
+    const latestAiMessage = [...updatedMsgs].reverse().find((msg) => msg.sender === "ai");
+    setAnalysis(analyzeEmergency(userText));
+    setAnalysisMessageId(latestAiMessage?.id ?? null);
     setIsTyping(false);
   };
 
   const handleClear = () => {
     const cleared = api.clearChat();
     setMessages(cleared);
+    setAnalysisMessageId(null);
+    setAnalysis(null);
   };
 
   return (
@@ -90,35 +181,42 @@ export default function AIAssistantChat() {
             {messages.map((msg) => {
               const isAi = msg.sender === "ai";
               return (
-                <div
-                  key={msg.id}
-                  className={`flex gap-3 max-w-[85%] ${isAi ? "mr-auto" : "ml-auto flex-row-reverse"}`}
-                >
-                  {/* Icon */}
+                <React.Fragment key={msg.id}>
                   <div
-                    className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center border ${
-                      isAi
-                        ? "bg-indigo-500/10 border-indigo-500/20 text-indigo-400"
-                        : "bg-white/[0.03] border-white/10 text-white"
-                    }`}
+                    className={`flex gap-3 max-w-[85%] ${isAi ? "mr-auto" : "ml-auto flex-row-reverse"}`}
                   >
-                    {isAi ? <Bot size={14} /> : <User size={14} />}
+                    {/* Icon */}
+                    <div
+                      className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center border ${
+                        isAi
+                          ? "bg-indigo-500/10 border-indigo-500/20 text-indigo-400"
+                          : "bg-white/[0.03] border-white/10 text-white"
+                      }`}
+                    >
+                      {isAi ? <Bot size={14} /> : <User size={14} />}
+                    </div>
+
+                    {/* Bubble */}
+                    <div
+                      className={`p-3.5 rounded-2xl text-xs leading-relaxed ${
+                        isAi
+                          ? "bg-white/[0.02] border border-white/5 text-zinc-300"
+                          : "bg-white text-zinc-950 font-medium"
+                      }`}
+                    >
+                      <p className="whitespace-pre-line">{msg.text}</p>
+                      <span className="block text-[9px] mt-1.5 opacity-55 text-right font-mono">
+                        {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Bubble */}
-                  <div
-                    className={`p-3.5 rounded-2xl text-xs leading-relaxed ${
-                      isAi
-                        ? "bg-white/[0.02] border border-white/5 text-zinc-300"
-                        : "bg-white text-zinc-950 font-medium"
-                    }`}
-                  >
-                    <p className="whitespace-pre-line">{msg.text}</p>
-                    <span className="block text-[9px] mt-1.5 opacity-55 text-right font-mono">
-                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                </div>
+                  {isAi && msg.id === analysisMessageId && (
+                    <div className="ml-auto max-w-[85%]">
+                      {analysis && <AIAnalysis {...analysis} />}
+                    </div>
+                  )}
+                </React.Fragment>
               );
             })}
 
